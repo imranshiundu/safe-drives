@@ -1,0 +1,13 @@
+[Unit]
+Description=Safe Drive automount (repairs NTFS dirty flag, mounts any FS)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+# udev passes the device properties (DEVNAME, ID_FS_UUID, ID_FS_TYPE,
+# ID_FS_LABEL) as environment variables to this unit.
+ExecStart=/usr/local/sbin/safe-mount.sh
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target
