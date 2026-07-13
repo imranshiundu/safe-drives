@@ -1,0 +1,10 @@
+// safe-drives: allow the active local session to power off / eject removable
+// drives without a password. This is what makes `eject-all` a true one-command,
+// no-prompt "unplug everything" action.
+polkit.addRule(function(action, subject) {
+    if ((action.id == "org.freedesktop.udisks2.power-off-drive" ||
+         action.id == "org.freedesktop.udisks2.eject-media") &&
+        subject.active && subject.local) {
+        return polkit.Result.YES;
+    }
+});

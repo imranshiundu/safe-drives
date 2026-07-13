@@ -1,0 +1,6 @@
+# safe-drives: let sudoers run the safe-drive scripts without a password.
+# Scoped to exactly these four commands (no general passwordless sudo).
+%sudo ALL=(root) NOPASSWD: /usr/local/sbin/safe-mount.sh, \
+                             /usr/local/sbin/safe-eject.sh, \
+                             /usr/local/sbin/eject-all.sh, \
+                             /usr/local/sbin/drive-health.sh
