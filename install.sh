@@ -12,7 +12,7 @@ SRC="$(cd "$(dirname "$0")" && pwd)"
 DEST=/usr/local/sbin
 
 echo "==> installing scripts to $DEST"
-for s in safe-mount.sh safe-eject.sh eject-all.sh drive-health.sh; do
+for s in safe-mount.sh safe-eject.sh eject-all.sh drive-health.sh ntfs-clean.sh; do
     install -m 0755 "$SRC/src/$s" "$DEST/$s"
 done
 

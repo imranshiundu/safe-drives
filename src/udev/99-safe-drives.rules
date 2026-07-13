@@ -1,18 +1,20 @@
-# safe-drives: automatically mount plugged-in NTFS volumes.
+# safe-drives: make a freshly-plugged NTFS volume safe to mount.
 #
-# NTFS volumes that were unplugged without ejecting are flagged "dirty" and the
-# kernel ntfs3 driver refuses to mount them ("error mounting"). We run our own
-# safe-mount.sh, which repairs the dirty flag (ntfsfix) and mounts read/write.
+# 1. Clear the NTFS dirty flag synchronously (ntfs-clean.sh) BEFORE the desktop
+#    automounter looks at the device. (ntfsfix is a metadata no-op when clean.)
+# 2. Hide the device from udisks2 (UDISKS_IGNORE=1) so the file manager does NOT
+#    also try to mount it -- the kernel ntfs3 driver needs `force` for this
+#    volume, which udisks never passes, so an automount attempt fails with the
+#    old "error mounting ... 500GB1 / wrong fs type / bad superblock" popup.
+# 3. Mount it ourselves via safe-drive-automount.service, which uses ntfs3 with
+#    `force` at /media/imran/<label>. This is the ONLY mounter, so there is no
+#    race and no "500GB1" collision.
 #
-# UDISKS_IGNORE=1 stops udisks2 from also trying (and failing) on the same
-# device, which would otherwise pop an "error mounting" dialog.
-#
-# The mount is performed by the normal safe-drive-automount.service (host mount
-# namespace, so the mount persists). The device path is written to
-# /run/safe-drives/ntfs-device by this rule because udev does not forward device
-# properties into the SYSTEMD_WANTS unit's environment.
+# A genuine plug (remove+add) is required for UDISKS_IGNORE to take effect,
+# because udisks reads it from the device database created at first enumeration.
 
 ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="ntfs", \
     ENV{UDISKS_IGNORE}="1", \
+    RUN+="/usr/bin/sh -c '/usr/local/sbin/ntfs-clean.sh $env{DEVNAME}'", \
     RUN+="/usr/bin/sh -c 'mkdir -p /run/safe-drives && echo $env{DEVNAME} > /run/safe-drives/ntfs-device'", \
     TAG+="systemd", ENV{SYSTEMD_WANTS}="safe-drive-automount.service"
