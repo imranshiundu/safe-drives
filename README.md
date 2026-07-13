@@ -25,8 +25,25 @@ eject-all          # flush + unmount + power off every USB drive, then unplug
 health             # print a S.M.A.R.T. report for all connected drives
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
-[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+After `install.sh` and a new shell (or `source ~/.bash_aliases`), the aliases
+are:
+
+| Command | What it does |
+|---------|--------------|
+| `mount-drive [dev]` | Mount a device now (same as the automounter). |
+| `eject <mp\|dev\|label>` | Safely eject one drive. |
+| `eject-all` | Safely eject **every** USB drive + power off. |
+| `health` | S.M.A.R.T. report for all connected USB disks. |
+
+## How it works
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full data flow, and
+[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) for fixes.
+
+In short: a udev rule fires `safe-mount.sh` on NTFS plug (after `ntfsfix`), the
+systemd timer runs `drive-health.sh` every 6h, and `eject-all.sh` cleanly
+detaches everything. Privileges are narrowly scoped (sudoers + polkit) so no
+password is needed in the hot path.
 
 ## Components
 
@@ -41,7 +58,19 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
 | `src/sudoers.d/safe-drives` | Passwordless sudo for the scripts. |
 | `src/polkit/50-safe-drives.rules` | Passwordless power-off for the active session. |
 
-## Status
+## Requirements
 
-Working on Ubuntu 24.04 (kernel 6.14, ntfs-3g, systemd-udevd). Requires
-`ntfs-3g`, `smartmontools`, `udisks2`.
+- Linux with systemd + udev (Ubuntu 24.04 tested)
+- `ntfs-3g`, `smartmontools`, `udisks2`
+- A USB bridge that passes S.M.A.R.T. via `-d sat` (most do; the scan falls
+  back automatically if not)
+
+## Safety
+
+This tool only repairs filesystem *metadata* and mounts/unmounts drives. It
+never formats, deletes, or runs destructive checks. For deep NTFS corruption
+the correct fix is still `chkdsk /f` on Windows — see Troubleshooting.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
