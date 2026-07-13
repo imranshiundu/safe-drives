@@ -1,0 +1,6 @@
+[Unit]
+Description=Safe Drive health check (S.M.A.R.T. via USB bridge)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/drive-health.sh
