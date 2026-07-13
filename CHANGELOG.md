@@ -27,3 +27,14 @@ Initial release of `safe-drives`.
 ### Safety
 - Only filesystem metadata is repaired; no format, delete, or destructive
   `chkdsk`. Deep NTFS corruption still needs `chkdsk /f` on Windows.
+
+## v0.1.1 (unreleased fixes)
+- udev rule now hands the device path to the automount service via
+  `/run/safe-drives/ntfs-device` (SYSTEMD_WANTS does not forward udev device
+  properties to the unit environment).
+- NTFS is mounted with the in-kernel `ntfs3` driver instead of ntfs-3g, because
+  a FUSE (ntfs-3g) daemon is killed when the oneshot automount service exits,
+  which unmounts the filesystem. ntfs3 has no daemon and survives.
+- Mount location changed from `/mnt/auto` to `/media/<user>` so the file
+  manager reliably shows the drive in its sidebar (x-gvfs-show is not always
+  propagated by ntfs-3g).

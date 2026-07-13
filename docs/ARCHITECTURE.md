@@ -13,17 +13,28 @@ USB disk plugged
 udev 99-safe-drives.rules
   - matches ID_FS_TYPE==ntfs on ACTION==add
   - UDISKS_IGNORE=1   (stops udisks2 from also trying + failing)
+  - RUN+= writes the device path to /run/safe-drives/ntfs-device
   - SYSTEMD_WANTS=safe-drive-automount.service
       |
       v
-systemd safe-drive-automount.service (oneshot, as root)
+systemd safe-drive-automount.service (oneshot, as root, host namespace)
       |
       v
 safe-mount.sh
-  1. wait for device node to settle
+  1. read device from /run/safe-drives/ntfs-device (udev does not forward
+     device properties into the unit's environment, so we pass it via a file)
   2. ntfsfix  (idempotent metadata repair of the dirty flag)
-  3. ntfs-3g -o force,rw,uid=1000,...,x-gvfs-show  ->  /mnt/auto/<label|uuid>
+  3. mount -t ntfs3 -o force,rw,uid=1000,...,x-gvfs-show
+     ->  /media/<user>/<label|uuid>
 ```
+
+### Why the in-kernel ntfs3 driver (not ntfs-3g)
+ntfs-3g is a **FUSE daemon**. When the automount service (a oneshot) finishes,
+systemd tears down the unit's cgroup and kills the leftover ntfs-3g daemon,
+which **unmounts the filesystem**. The in-kernel `ntfs3` driver has no daemon,
+so the mount survives the service exiting. `ntfsfix` clears the dirty flag so
+`ntfs3` mounts cleanly (`force` covers any residual logfile issue). ntfs-3g is
+only a fallback if the `ntfs3` module is missing.
 
 Non-NTFS volumes (exFAT/vfat/ext4) are left to udisks2, which mounts them
 fine; `eject-all` and `drive-health` still cover them.

@@ -1,13 +1,18 @@
 # safe-drives: automatically mount plugged-in NTFS volumes.
 #
 # NTFS volumes that were unplugged without ejecting are flagged "dirty" and the
-# kernel ntfs3 driver refuses to mount them ("error mounting"). We let our own
-# safe-mount.sh handle them: it repairs the dirty flag (ntfsfix) and mounts.
+# kernel ntfs3 driver refuses to mount them ("error mounting"). We run our own
+# safe-mount.sh, which repairs the dirty flag (ntfsfix) and mounts read/write.
 #
 # UDISKS_IGNORE=1 stops udisks2 from also trying (and failing) on the same
-# device, which would otherwise pop an "error mounting" dialog. Our mount uses
-# x-gvfs-show so it still appears in the file manager sidebar.
+# device, which would otherwise pop an "error mounting" dialog.
+#
+# The mount is performed by the normal safe-drive-automount.service (host mount
+# namespace, so the mount persists). The device path is written to
+# /run/safe-drives/ntfs-device by this rule because udev does not forward device
+# properties into the SYSTEMD_WANTS unit's environment.
 
 ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="ntfs", \
-    ENV{UDISKS_IGNORE}="1", TAG+="systemd", \
-    ENV{SYSTEMD_WANTS}="safe-drive-automount.service"
+    ENV{UDISKS_IGNORE}="1", \
+    RUN+="/usr/bin/sh -c 'mkdir -p /run/safe-drives && echo $env{DEVNAME} > /run/safe-drives/ntfs-device'", \
+    TAG+="systemd", ENV{SYSTEMD_WANTS}="safe-drive-automount.service"
