@@ -17,7 +17,9 @@ set -uo pipefail
 
 LOG="/var/log/safe-drives-health.log"
 
-DISKS="$(lsblk -d -o NAME,TRAN -n 2>/dev/null | awk '$2=="usb"{print $1}')"
+# USB disks only, and skip 0-size devices (e.g. empty SD card readers).
+DISKS="$(lsblk -d -o NAME,TRAN,SIZE -n 2>/dev/null | awk '$2=="usb" && $3!="0B"{print $1}')"
+
 {
     echo "=== Drive health scan $(date '+%F %T') ==="
     if [ -z "$DISKS" ]; then
@@ -28,20 +30,31 @@ DISKS="$(lsblk -d -o NAME,TRAN -n 2>/dev/null | awk '$2=="usb"{print $1}')"
     for d in $DISKS; do
         disk="/dev/$d"
 
-        # Detect the bridge protocol. Most bridges speak 'sat'; fall back to
-        # no -d if that fails.
-        if smartctl -d sat -H "$disk" >/dev/null 2>&1; then
+        # Detect the bridge: prefer 'sat'; if that yields nothing, try no -d.
+        if smartctl -d sat -i "$disk" >/dev/null 2>&1; then
             BR="-d sat"
+        elif smartctl -i "$disk" >/dev/null 2>&1; then
+            BR=""
         else
             BR=""
         fi
 
+        attrs="$(smartctl $BR -A "$disk" 2>/dev/null)"
+        model="$(smartctl $BR -i "$disk" 2>/dev/null | awk -F: '/Model Number|Device Model|Product:/{gsub(/^ +/,"",$2); print $2; exit}')"
+        if [ -z "$attrs" ]; then
+            echo
+            echo "--- $disk (${model:-unknown}) ---"
+            echo "S.M.A.R.T. not available through this bridge; skipped."
+            continue
+        fi
+
         overall="$(smartctl $BR -H "$disk" 2>&1 | awk -F: '/test result/{gsub(/^ +| +$/,"",$2); print $2; exit}')"
         echo
-        echo "--- $disk ($(smartctl $BR -i "$disk" 2>/dev/null | awk -F: '/Model Number|Device Model/{gsub(/^ +/,"",$2); print $2; exit}')) ---"
+        echo "--- $disk (${model:-unknown}) ---"
         echo "SMART overall: ${overall:-unknown}"
 
-        raw() { smartctl $BR -A "$disk" 2>/dev/null | awk -v n="$1" '$2==n{for(i=1;i<=NF;i++){if($i ~ /^\(/){print $(i-1); exit}} print $NF}'; }
+        # Parse RAW value (last number before a '(' if present) from cached attrs.
+        raw() { printf '%s\n' "$attrs" | awk -v n="$1" '$2==n{for(i=1;i<=NF;i++){if($i ~ /^\(/){print $(i-1); exit}} print $NF}'; }
 
         echo "$(printf '  %-26s %s' "Reallocated_Sector_Ct" "$(raw Reallocated_Sector_Ct)")"
         echo "$(printf '  %-26s %s' "Current_Pending_Sector" "$(raw Current_Pending_Sector)")"
@@ -54,8 +67,8 @@ DISKS="$(lsblk -d -o NAME,TRAN -n 2>/dev/null | awk '$2=="usb"{print $1}')"
         echo "$(printf '  %-26s %s' "G-Sense_Error_Rate"     "$(raw G-Sense_Error_Rate) (shock/drop events)")"
 
         warn=""
-        [ "$(raw Reallocated_Sector_Ct)" != "0" ] && warn+=" REALLOCATED_SECTORS"
-        [ "$(raw Current_Pending_Sector)" != "0" ] && warn+=" PENDING_SECTORS"
+        v="$(raw Reallocated_Sector_Ct)";  [ -n "$v" ] && [ "$v" != "0" ] && warn+=" REALLOCATED_SECTORS"
+        v="$(raw Current_Pending_Sector)"; [ -n "$v" ] && [ "$v" != "0" ] && warn+=" PENDING_SECTORS"
         crc="$(raw UDMA_CRC_Error_Count)"
         [ -n "$crc" ] && [ "$crc" -gt 100 ] && warn+=" HIGH_CRC_ERRORS(cable?)"
         if [ -n "$warn" ]; then
